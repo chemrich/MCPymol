@@ -30,20 +30,14 @@ def live_bridge():
     server = PyMOLSocketServer(port=0)
     server.start()
 
-    # _listen_loop binds on its own thread; wait for a real port to appear.
-    deadline = time.monotonic() + 5.0
-    port = 0
-    while time.monotonic() < deadline:
-        sock = server.server_socket
-        if sock is not None:
-            try:
-                port = sock.getsockname()[1]
-            except OSError:
-                port = 0
-            if port:
-                break
+    # _listen_loop binds on its own thread and sets server.port only after
+    # listen(). The socket has a port as soon as bind() returns, so waiting on
+    # getsockname() let a test connect before anything was listening.
+    deadline = time.monotonic() + 10.0
+    while not server.port and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert port, "listener never bound"
+    port = server.port
+    assert port, "listener never started"
 
     # send_request reads PORT out of its own module globals, so that is the
     # binding that has to move — not the re-export on mcpymol.server.
